@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-FROM nvcr.io/nvidia/cuda:13.4.3-base-ubi8 as build
+FROM hub.easystack.cn/multiarch/cuda:13.4.3-base-ubi8 AS build
 
 SHELL ["/bin/bash", "-c"]
 
@@ -21,7 +21,7 @@ RUN yum install -y \
      && \
     rm -rf /var/cache/yum/*
 
-ARG GOLANG_VERSION=1.27.4
+ARG GOLANG_VERSION=1.26.5
 RUN set -eux; \
     \
     arch="$(uname -m)"; \
@@ -31,13 +31,13 @@ RUN set -eux; \
         aarch64 | arm64) ARCH='arm64' ;; \
         *) echo "unsupported architecture" ; exit 1 ;; \
     esac; \
-    wget -nv -O - https://go.dev/dl/go${GOLANG_VERSION}.linux-${ARCH}.tar.gz \
+    wget -nv -O - http://fs.easystack.cn/go/go${GOLANG_VERSION}.linux-${ARCH}.tar.gz \
     | tar -C /usr/local -xz
 
-ENV GOPATH /go
-ENV PATH $GOPATH/bin:/usr/local/go/bin:$PATH
+ENV GOPATH=/go
+ENV PATH=$GOPATH/bin:/usr/local/go/bin:$PATH
 
-ARG GOPROXY="https://proxy.golang.org,direct"
+ARG GOPROXY="http://goproxy.easystack.io,direct"
 ENV GOPROXY=$GOPROXY
 
 WORKDIR /build
@@ -58,7 +58,7 @@ RUN go install -ldflags "-extldflags=-Wl,-z,lazy -s -w" \
 # Build a static busybox layout: one binary plus applet symlinks (sh, rm,
 # ln, sleep, cat, ...) so PATH-resolved commands in init-container wrappers
 # and lifecycle hooks keep working on the non-*-dev* distroless base.
-FROM busybox:1.37.0-musl AS shell
+FROM hub.easystack.cn/multiarch/busybox:1.37.0-musl AS shell
 RUN mkdir /busybox \
  && cp /bin/busybox /busybox/busybox \
  && /busybox/busybox --install -s /busybox
@@ -70,7 +70,7 @@ RUN mkdir /busybox \
 COPY hack/check-busybox-prefer-applets.sh /tmp/check-busybox-prefer-applets.sh
 RUN /tmp/check-busybox-prefer-applets.sh /busybox/busybox
 
-FROM nvcr.io/nvidia/distroless/go:v4.2.1
+FROM hub.easystack.cn/multiarch/go:v4.2.1
 
 USER 0:0
 

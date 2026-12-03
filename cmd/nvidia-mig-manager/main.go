@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/urfave/cli/v3"
@@ -505,6 +506,14 @@ func parseGPUCLientsFile(file string) (*GPUClients, error) {
 }
 
 func migReconfigure(ctx context.Context, migConfigValue string, clientset *kubernetes.Clientset, driverLibraryPath string, nvidiaSMIPath string) error {
+	// Hardware-generated configs are local and do not depend on kubelet's
+	// asynchronous ConfigMap volume updates.
+	if configFileFlag != DefaultGeneratedConfigFile {
+		if err := waitForMigConfig(ctx, configFileFlag, migConfigValue, 90*time.Second); err != nil {
+			return fmt.Errorf("error waiting for MIG config file: %w", err)
+		}
+	}
+
 	gpuClients, err := parseGPUCLientsFile(gpuClientsFileFlag)
 	if err != nil {
 		return fmt.Errorf("error parsing host's GPU clients file: %w", err)

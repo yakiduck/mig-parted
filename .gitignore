@@ -2,5 +2,6 @@
 *.swo
 dist/
 .vscode/
+.idea/
 /bin/
 /.licenses-cache

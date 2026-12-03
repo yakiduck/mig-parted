@@ -45,6 +45,7 @@ const (
 	dcgmDeployLabel                = "nvidia.com/gpu.deploy.dcgm"
 	nvsmDeployLabel                = "nvidia.com/gpu.deploy.nvsm"
 	gpuClientDeployLabel           = "nvidia.com/gpu.deploy.client"
+	configDaemonDeployLabel        = "synapse.ecns.easystack.io/gpu.deploy.config-daemon"
 
 	migStateSuccess = "success"
 	migStateFailed  = "failed"
@@ -97,6 +98,7 @@ type Reconfigure struct {
 	dcgmDeployed          string
 	nvsmDeployed          string
 	gpuClientDeployed     string
+	configDaemonDeployed  string
 	currentState          string
 	migModeChangeRequired bool
 	stoppedServices       []string
@@ -262,6 +264,7 @@ func (r *Reconfigure) getCurrentNodeLabels() error {
 	r.dcgmDeployed = labels[dcgmDeployLabel]
 	r.nvsmDeployed = labels[nvsmDeployLabel]
 	r.gpuClientDeployed = labels[gpuClientDeployLabel]
+	r.configDaemonDeployed = labels[configDaemonDeployLabel]
 	r.currentState = labels[migConfigStateLabel]
 
 	log.Infof("Current value of '%s=%s'\n", devicePluginDeployLabel, r.pluginDeployed)
@@ -270,6 +273,7 @@ func (r *Reconfigure) getCurrentNodeLabels() error {
 	log.Infof("Current value of '%s=%s'\n", dcgmDeployLabel, r.dcgmDeployed)
 	log.Infof("Current value of '%s=%s'\n", nvsmDeployLabel, r.nvsmDeployed)
 	log.Infof("Current value of '%s=%s'\n", gpuClientDeployLabel, r.gpuClientDeployed)
+	log.Infof("Current value of '%s=%s'\n", configDaemonDeployLabel, r.configDaemonDeployed)
 
 	log.Infof("Current value of '%s=%s'\n", migConfigStateLabel, r.currentState)
 
@@ -383,6 +387,9 @@ func (r *Reconfigure) shutdownKubernetesGPUClients() error {
 	if len(r.gpuClientDeployed) > 0 {
 		labels[gpuClientDeployLabel] = r.maybeSetPaused(r.gpuClientDeployed)
 	}
+	if len(r.configDaemonDeployed) > 0 {
+		labels[configDaemonDeployLabel] = r.maybeSetPaused(r.configDaemonDeployed)
+	}
 
 	return r.setNodeLabels(labels)
 }
@@ -414,6 +421,11 @@ func (r *Reconfigure) waitForPodsToBeDeleted() error {
 	log.Infof("Waiting for any daemon set pods with nodeSelector key %s to shutdown", gpuClientDeployLabel)
 	if err := r.waitForPodsWithNodeSelector(gpuClientDeployLabel, timeout); err != nil {
 		return fmt.Errorf("third-party gpu client pods did not shutdown: %w", err)
+	}
+
+	log.Info("Waiting for gpu-config-daemon to shutdown")
+	if err := r.waitForPodDeletion("component=gpu-config-daemon", timeout); err != nil {
+		return fmt.Errorf("gpu-config-daemon pod did not shutdown: %w", err)
 	}
 
 	log.Info("Removing the cuda-validator pod")
@@ -528,6 +540,9 @@ func (r *Reconfigure) restartKubernetesGPUClients() error {
 	if len(r.gpuClientDeployed) > 0 {
 		labels[gpuClientDeployLabel] = r.maybeSetTrue(r.gpuClientDeployed)
 	}
+	if len(r.configDaemonDeployed) > 0 {
+		labels[configDaemonDeployLabel] = r.maybeSetTrue(r.configDaemonDeployed)
+	}
 
 	return r.setNodeLabels(labels)
 }
@@ -562,6 +577,9 @@ func (r *Reconfigure) setState(state string) error {
 
 		if len(r.gpuClientDeployed) > 0 {
 			labels[gpuClientDeployLabel] = r.maybeSetTrue(r.gpuClientDeployed)
+		}
+		if len(r.configDaemonDeployed) > 0 {
+			labels[configDaemonDeployLabel] = r.maybeSetTrue(r.configDaemonDeployed)
 		}
 
 		if err := r.setNodeLabels(labels); err != nil {

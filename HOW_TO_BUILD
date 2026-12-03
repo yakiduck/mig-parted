@@ -1,0 +1,32 @@
+# Run from the repository root with Docker BuildKit / buildx available.
+# Set the destination registry and project before building.
+registry=your-registry.example.com/your-project
+tag=$(git branch --show-current)
+
+make -f deployments/container/Makefile build \
+    REGISTRY="$registry" VERSION="$tag"
+
+# Image: ${registry}/k8s-mig-manager:${tag}
+# Default platform: linux/amd64. The default build does not push the image.
+# Add PUSH_ON_BUILD=true to the make command to build and push.
+# For ARM64, add DOCKER_BUILD_PLATFORM_OPTIONS=--platform=linux/arm64.
+# An alternate Go proxy can be set with GOPROXY=http://goproxy.easystack.io,direct.
+# Image tags must not contain '/'; set tag explicitly for branches with '/'.
+# The current build uses deployments/container/Dockerfile and a distroless
+# runtime image. The old build-ubi9 target / Dockerfile.ubi9 is no longer used.
+
+# Multi-architecture build: linux/amd64 + linux/arm64 under one image tag.
+# Set registry and tag above, and log in to the destination registry first.
+# Create/select a buildx builder (one-time setup; reuse it for later builds):
+docker buildx create --name multiarch --driver docker-container --use
+docker buildx inspect multiarch --bootstrap
+# The builder must support both platforms, using native nodes or QEMU/binfmt.
+# This Dockerfile runs target-platform Go/GCC commands; setting --platform alone
+# does not provide emulation. Check the platforms reported by buildx inspect.
+
+make -f deployments/container/Makefile build \
+    BUILDX_BUILDER=multiarch DOCKER="docker buildx" BUILD_MULTI_ARCH_IMAGES=true PUSH_ON_BUILD=true \
+    REGISTRY=hub.easystack.cn/multiarch VERSION=$(git branch --show-current)
+
+# Pushes both platform images and their shared manifest/index to the registry.
+docker buildx imagetools inspect "hub.easystack.cn/multiarch/k8s-mig-manager:$(git branch --show-current)"
